@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Indic-RLVR • Episode replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#172d30;font:18px "Segoe UI",Arial,sans-serif}
+main{width:1220px;margin:auto;padding:12px 0}header,.row,footer{display:flex;align-items:center;gap:15px}
+header{height:54px;margin-bottom:10px}h1{font-size:30px;letter-spacing:-1px;margin:0}small,.label{font:bold 13px ui-monospace,Consolas,monospace;letter-spacing:1.4px;text-transform:uppercase}
+.logo,button,select{background:#192f31;color:white;border:none;font:600 16px Arial;padding:13px 19px;border-radius:12px}
+.logo{font-size:23px;background:#086e61;padding:10px 14px}
+button,select{cursor:pointer}select{color:#172d30;background:white;border:1px solid #c6cec8}
+.push{margin-left:auto}.grid{display:grid;grid-template-columns:795px 407px;gap:18px}
+article,aside,footer{background:#fffefa;border:1px solid #dadcd3;border-radius:22px;overflow:hidden}
+article .row{padding:20px 25px 0}aside{padding:25px;display:flex;flex-direction:column;gap:18px}
+h2{font-size:24px;margin:0;letter-spacing:-.6px}.badge{border-radius:20px;background:#d7f2e5;color:#126559;padding:8px 14px;font:bold 14px Arial}
+svg{display:block}#map{width:100%}.bubble{padding:15px 18px;border-radius:5px 18px 18px;background:#e9f1f8;font-weight:600;font-size:21px;line-height:1.35}
+#question{background:#e4f3e9;border-radius:18px 5px 18px 18px}#conversation{display:grid;gap:10px}
+.label{color:#607574;font-size:13px;margin-bottom:9px}
+#result{border-top:1px solid #ddd;padding-top:17px;margin-top:auto;font-size:18px;line-height:1.45}
+#result b{display:block;font-size:23px}footer{padding:17px 23px;margin-top:12px;gap:20px}
+input{flex:1;accent-color:#117569}#score{font:bold 24px monospace;min-width:86px}#play{width:106px}
+#caption{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:19px}
+#status{font-size:17px;color:#566968}#run{background:#14765e}
+#agent{transition:transform .32s ease} .hint{color:#61726f;font-size:16px}
+</style>
+<main>
+<header><div class="logo">◈</div><h1>Indic-RLVR</h1><small> / Episode replay</small>
+<span class="push" id="status"></span><select id="lang" aria-label="Language"></select>
+<select id="policy" aria-label="Policy"><option value="guess">Guess first</option><option value="clarify">Ask if unsure</option></select>
+</header>
+<div class="grid"><article>
+<div class="row"><h2>Grocery pickup</h2><span class="badge" id="seed"></span><small class="push" id="step"></small></div>
+<svg viewBox="0 0 790 438" id="map">
+<defs><pattern id="tiles" width="80" height="80" x="35" y="20" patternUnits="userSpaceOnUse"><rect width="80" height="80" fill="#f6f5ec" stroke="#e4e5dc"/></pattern></defs>
+<rect x="34" y="19" width="722" height="402" rx="17" fill="url(#tiles)"/>
+<g id="shelves"></g>
+<rect x="295" y="363" width="200" height="46" rx="10" fill="#203e41"/>
+<text x="395" y="392" text-anchor="middle" fill="white" font-size="16" font-weight="bold" letter-spacing="2">CHECKOUT</text>
+<polyline id="trail" stroke="#149b83" stroke-width="5" fill="none" stroke-dasharray="5 9" stroke-linecap="round"/>
+<g id="agent">
+<ellipse cy="25" rx="36" ry="9" fill="#294442" opacity=".14"/>
+<rect x="-30" y="-2" width="60" height="25" rx="8" fill="#183b3c"/>
+<rect x="-27" y="-24" width="54" height="43" rx="17" fill="#fff" stroke="#153639" stroke-width="3"/>
+<rect x="-21" y="-15" width="42" height="23" rx="11" fill="#153639"/>
+<path d="M-8 -7v6 M8 -7v6" stroke="#70f4ce" stroke-width="5" stroke-linecap="round"/>
+<circle cy="-28" r="5" fill="#ff834c" stroke="#173a3d" stroke-width="2"/>
+<g id="bag" transform="translate(-7,13)"><rect x="20" y="-22" width="28" height="32" rx="6" fill="#ffb842" stroke="#153639" stroke-width="2"/><path d="M29 -21v-5a5 5 0 0 1 10 0v5" fill="none" stroke="#153639" stroke-width="3"/></g></g>
+</svg></article>
+<aside>
+<div class="row"><h2>Dialogue</h2><span class="push badge">Simulated user</span></div>
+<div id="conversation"><div id="request" class="bubble"></div><div id="question" class="bubble"></div><div id="reply" class="bubble"></div></div>
+<div><div class="label">Agent matches</div><div id="matches"></div></div>
+<div id="result"></div></aside></div>
+<footer><button id="play">Replay</button><input id="seek" type="range" min="0" value="0" aria-label="Step"><small>Return</small><span id="score"></span><button id="run">Compare →</button></footer>
+<div id="caption"><b id="phase"></b><span id="note"></span></div>
+</main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id);
+const label=i=>data.products[i][1]+' '+data.products[i][0];
+const center=([x,y])=>[75+x*80,83+y*69];
+const xy=scene=>{const [x,y]=center(scene);return [Math.max(39,x-67),y+3]};
+const names=[...new Set(data.runs.map(r=>r.language))];
+for(const name of names) el('lang').add(new Option(name,name));
+el('status').textContent=({offline:'Offline • Rule-based',chat:'Sarvam 105B',voice:'Sarvam • Voice','cached-voice':'Cached • Voice'})[data.mode];
+let current,index,timer,sound;
+function shelf(i,stop,match){
+ const [x,y]=center(stop),color=['#3679bd','#d95839','#26755c','#6a60ab','#ad7129','#a4537a'][i];
+ return `<g transform="translate(${x},${y-10})">
+ <rect x="-103" y="-39" width="206" height="77" rx="14" fill="${match?'#e1f5dc':'#fffdf8'}" stroke="${match?'#11866e':'#d7d7c9'}" stroke-width="${match?3:1.5}"/>
+ <path d="M-85 -16l5 -8h24l5 8v37h-34z" fill="${color}"/><path d="M-85 -15h34M-85 12h34" stroke="white" stroke-width="3"/>
+ <text x="-68" y="5" font-size="14" font-weight="bold" fill="white" text-anchor="middle">${i+1}</text>
+ <text x="-35" y="-3" font-size="21" font-weight="bold" fill="#173335">${data.products[i][1]}</text>
+ <text x="-35" y="19" font-size="14" letter-spacing="1.5" fill="#63716b">${data.products[i][0].toUpperCase()}</text></g>`
+}
+function show(n,progress=1){
+ index=n;
+ const frames=current.frames,f=frames[n],end=n===frames.length-1;
+ const [x,y,held,...ids]=f.scene;
+ const point=xy(f.scene),prev=xy(frames[Math.max(0,n-1)].scene);
+ const pos=point.map((p,k)=>prev[k]+(p-prev[k])*progress);
+ el('agent').style.transform='translate('+pos[0]+'px,'+pos[1]+'px)';
+ el('bag').style.display=held===6?'none':'';
+ el('shelves').innerHTML=ids.map((i,k)=>shelf(i,data.stops[k],f.candidates.includes(i))).join('');
+ el('trail').setAttribute('points',frames.slice(0,n).map(t=>xy(t.scene)).concat([pos]).join(' '));
+ el('step').textContent='Step '+n+' / '+(frames.length-1);
+ el('seed').textContent='Seed '+current.seed;
+ el('seek').max=frames.length-1;el('seek').value=n;
+ el('score').textContent=f.score.toFixed(2);
+ el('request').textContent=current.request;
+ el('question').textContent=current.question;
+ el('reply').textContent=f.reply;
+ for(const key of ['question','reply']) el(key).style.display=f.reply?'':'none';
+ el('matches').textContent=f.candidates.map(label).join('  /  ')||'Reading instruction…';
+ const delivered=frames[Math.max(0,n-1)].scene[2];
+ let title=f.action,detail='Step reward  '+f.reward.toFixed(2);
+ if(n===0){title='New request';detail='One item to deliver.'}
+ if(f.action==='ASK'){title='Ask the customer';detail='Clarification costs 0.05.'}
+ if(held!==6) detail='Carrying '+label(held);
+ if(end){
+ title=current.success?'Verified delivery':current.truncated?'Time limit':'Wrong delivery';
+ detail=delivered===6?'No delivery':label(delivered)+'  /  reward '+f.reward.toFixed(2);
+ }
+ el('result').style.color=end&&!current.success?'#b33827':'#11634f';
+ el('result').innerHTML='<b>'+title+'</b>'+detail;
+ el('phase').textContent=current.policy==='guess'?'01   Guess first':'02   Ask if unsure';
+ el('note').textContent=current.policy==='guess'?'The agent takes the first matching item.':'Same task and layout. The agent can ask which variant to pick.';
+}
+function pause(){
+ clearTimeout(timer);timer=null;if(sound)sound.pause();
+ el('play').textContent=current&&index===current.frames.length-1?'Replay':'Play';
+}
+function next(){
+ show(index);
+ el('play').textContent='Pause';
+ if(index===current.frames.length-1){pause();return}
+ const frame=current.frames[index];
+ const queue=index===0?['request']:frame.action==='ASK'?['question','reply']:[];
+ function advance(){
+  const clip=current.audio[queue.shift()];
+  if(clip){sound=new Audio(clip);sound.onended=advance;sound.play().catch(advance);return}
+  timer=setTimeout(()=>{index++;next()},frame.action==='ASK'?2100:index===0?1500:550);
+ }
+ advance();
+}
+function selectRun(start=true){
+ pause();
+ current=data.runs.find(r=>r.language===el('lang').value&&r.policy===el('policy').value);
+ show(0);el('play').textContent='Play';if(start)next();
+}
+el('lang').onchange=el('policy').onchange=()=>selectRun();
+el('run').onclick=()=>{el('policy').selectedIndex=1-el('policy').selectedIndex;selectRun()};
+el('seek').oninput=()=>{pause();show(+el('seek').value)};
+el('play').onclick=()=>{if(el('play').textContent==='Pause')pause();else{if(index===current.frames.length-1)index=0;next()}};
+selectRun(false);
+</script></html>
