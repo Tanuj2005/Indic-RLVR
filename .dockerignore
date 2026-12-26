@@ -1,0 +1,9 @@
+.venv
+.env
+*.wav
+.git
+dist
+**/__pycache__
+.pytest_cache
+.ruff_cache
+population.json

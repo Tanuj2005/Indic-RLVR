@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indic-RLVR • Local delivery</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/map.js"></script>
+<script defer src="/game.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg width="34" height="36" viewBox="0 0 34 36" fill="none" stroke="#fff4d9" stroke-width="2.1" stroke-linejoin="round"><path d="M2 10L17 2L32 10V26L17 34L2 26ZM2 10L17 18L32 10M17 18V34M10 6L25 14V21"/></svg>Indic-RLVR</div>
+  <span class="sub">LAST-MILE DELIVERY</span><button id="help">How to play</button>
+</div></header>
+<main class="wrap">
+<section class="controls">
+  <label>Neighbourhood<select id="area"></select></label>
+  <label>Reply language<select id="lang"></select></label>
+  <label>Seed<input id="seed" type="number" min="0" max="999999" value="42"></label>
+  <button id="shuffle" title="Random seed and restart" aria-label="Random seed and restart">⚄</button>
+  <button id="start" class="primary">New delivery</button>
+</section>
+<div id="notice" role="status" hidden></div>
+<div class="layout">
+ <section class="panel streets">
+  <div class="maphead"><div><small id="mapTitle">NEIGHBOURHOOD</small><h1 id="here">Loading…</h1></div>
+  <div class="numbers"><b id="distance">0 m</b><span id="turns">0 turns</span></div></div>
+  <div id="map" aria-label="Local road map"></div>
+  <div class="bottom"><div id="walk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or tap a nearby sign to walk</div>
+  <button id="finish" class="plain">End &amp; review</button></div>
+ </section>
+ <aside>
+  <section class="panel order"><small>DELIVER TO</small><h2 id="recipient">…</h2>
+  <div class="box" aria-hidden="true">✦</div><button id="deliver">Deliver here <kbd>F</kbd></button></section>
+  <section class="panel chat" id="chat">
+   <div class="row"><small>ASK A LOCAL</small><span id="mode">Offline</span></div>
+   <select id="locals" aria-label="Choose a person"></select>
+   <div id="log" aria-live="polite"></div>
+   <div class="chips"><button id="locate">Ask address</button><button id="next">What next?</button><button id="repeat">Repeat</button></div>
+   <form id="question"><input id="text" maxlength="500" placeholder="Ask a question…" aria-label="Your question" required><button class="primary">Send</button></form>
+   <label class="toggle"><input type="checkbox" id="live"> Use Sarvam for replies</label>
+   <div class="row"><button id="mic">Speak</button><button id="listen">Replay</button></div>
+   <p id="hint"></p>
+  </section>
+  <section class="panel review" id="review" hidden>
+   <small>EPISODE REVIEW</small><h2 id="outcome"></h2><p id="result"></p>
+   <label>Inspect a person's knowledge<select id="inspect"></select></label><p id="facts"></p>
+   <div id="history"></div>
+  </section>
+ </aside>
+</div>
+<footer>Indic-RLVR &nbsp; / &nbsp; Navigation playground <span id="condition"></span></footer>
+</main>
+<dialog id="guide">
+<small>FIELD GUIDE</small><h2>Find the right doorstep</h2>
+<p>Start with <b>Ask address</b>. If a local gives you one landmark, ask <b>What next?</b> before walking away. A referral means you should ask another person there.</p>
+<p>Walk with the arrow keys, WASD or by tapping a connected sign. The gold courier marks your position. Blue dots show the roads you can take. Only nearby and previously seen places appear.</p>
+<p>Click <b>Deliver here</b> at the address. Review the full map, compare routes and explore each person's knowledge after the run.</p>
+<p>Offline, use the three question buttons or type a name in English. Live mode sends speech and recent dialogue to Sarvam. Tap Speak twice to start and stop.</p>
+<form method="dialog"><button class="primary">Got it</button></form>
+</dialog>
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "landmarks": [
+    {"id": "bus", "name": "Bus Stop"},
+    {"id": "park", "name": "Peepal Park", "names": {"hi-IN": "पीपल पार्क"}},
+    {"id": "shop", "name": "Gupta Stationery", "kind": "shop",
+     "aliases": ["Gupta Store", "गुप्ता स्टेशनरी"], "names": {"hi-IN": "गुप्ता स्टेशनरी"}},
+    {"id": "door", "name": "House 42", "names": {"hi-IN": "मकान नंबर ४२"}}
+  ],
+  "roads": [
+    {"start": "bus", "end": "park", "distance": 80},
+    {"start": "park", "end": "shop", "distance": 60},
+    {"start": "shop", "end": "door", "distance": 20}
+  ],
+  "destinations": {
+    "order": {"name": "Rajesh Sharma", "location": "door", "aliases": ["Sharma Ji", "शर्मा जी", "राजेश शर्मा"]}
+  }
+}
