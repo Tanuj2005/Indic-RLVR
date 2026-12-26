@@ -62,10 +62,18 @@ def explicit_request(world, transcript):
         return Question(intent="next")
     if text in {"दोहराएँ", "दोहराओ", "फिर से बताइए", "repeat"}:
         return Question(intent="repeat")
-    candidate = re.sub(r"^(?:where is |where does |मुझे |बताइए |भैया )", "", text)
+    # Strip common conversational wrappers, then match the entire remaining
+    # name against public aliases. A mention inside a different question is
+    # insufficient to select a person.
     candidate = re.sub(
-        r"(?: lives?|(?: का घर| का पता| की दुकान)? (?:कहाँ|कहां|किधर)(?: है| हैं| रहते हैं)?"
-        r"| का पता (?:बताओ|बताइए))$",
+        r"^(?:where is |where does |मुझे |बताइए |भैया |क्या आपको पता है |आपको पता है )",
+        "",
+        text,
+    )
+    candidate = re.sub(r" (?:आपको )?पता है(?: क्या)?$", "", candidate)
+    candidate = re.sub(
+        r"(?: lives?|(?: का घर| का पता| की दुकान)? (?:कहाँ|कहां|किधर)"
+        r"(?: पे| पर)?(?: रहत[ेीा])?(?: है| हैं)?| का पता (?:बताओ|बताइए))$",
         "",
         candidate,
     )

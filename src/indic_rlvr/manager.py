@@ -14,7 +14,7 @@ from pydantic import TypeAdapter
 from .dialogue import Memory, Reply, answer, explicit_request
 from .language import LANGUAGES, PHRASES, Question, offline_question
 from .population import Human, generate
-from .sarvam import IntentParseError
+from .sarvam import IntentParseError, debug_intent
 from .world import Position, check_position
 
 
@@ -187,6 +187,8 @@ class PedestrianManager:
                                 raise
                             parsed = local
                         question = local or parsed
+                        source = "local" if local else "model"
+                        debug_intent(f"selected={question.intent} source={source}")
                     else:
                         question = local or offline_question(message)
                 bonus = (

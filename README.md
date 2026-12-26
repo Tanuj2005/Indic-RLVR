@@ -2,7 +2,15 @@
 
 A Python library for giving simulated locals limited knowledge of a road network and a voice. It comes with four small delivery games. Move between landmarks, ask for an address, then follow up or ask another person. The core library is independent of the demo.
 
-## Hindi name matching in 0.1.1
+## Intent debugging in 0.1.2
+
+For an upgrade, extract into a new folder, copy your previous .env beside pyproject.toml, and run the Windows steps below. The built-in diagnostics replace any temporary print statements.
+
+To see intent diagnostics in your PowerShell terminal, set INDIC_RLVR_DEBUG=1 in .env and restart the app. The setting is off by default. It logs validation categories, attempts and the selected intent source, excluding raw replies, names, transcripts, audio and credentials. Use Old City, seed 42, हिन्दी, New delivery, then ask the first resident “गुप्ता फैमिली कहाँ पे रहती है पता है क्या?” Follow up with “उसके बाद क्या?”
+
+The classifier requests a strict JSON schema from Sarvam 105B, validates it locally and changes the instruction on a failed classification retry. A local match takes priority for a recognized simple request. When both classification attempts fail and the local parser has no match, the game reports an error without advancing the conversation. Live attempts can still count toward provider usage and the server limit.
+
+## Hindi name matching
 
 Choose हिन्दी and click New delivery on Mohalla, seed 42. Ask the first resident “राजेश का घर कहाँ है?” or say “राजेश शर्मा।” Then ask “उसके बाद क्या?” for the next step. Public name aliases are checked against the transcript, independently of how the model transliterates them. A person can still lack the answer. Add more aliases to each destination in your own JSON map. The quick parser covers a small set of Hindi and English forms. Live chat handles other questions.
 
@@ -167,7 +175,7 @@ uv build
 A prebuilt wheel is included in dist. Install it from another uv project with an adjusted path.
 
 ~~~powershell
-uv add "C:\Projects\Indic-RLVR\dist\indic_rlvr-0.1.1-py3-none-any.whl"
+uv add "C:\Projects\Indic-RLVR\dist\indic_rlvr-0.1.2-py3-none-any.whl"
 ~~~
 
 The package has not been published. Check PyPI name availability and release credentials before publishing. The GitHub workflow runs tests and builds on Windows and Linux. It never publishes.
