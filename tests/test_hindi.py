@@ -57,7 +57,8 @@ def test_live_recovers_explicit_names(content):
         for i, question in enumerate(PROMPTS):
             reply = game.talk(local, b"mock speech", str(i))
             assert reply.transcript == question
-            assert "Peepal Park" in reply.text == spoken[-1]
+            assert "Peepal Park" in reply.text
+            assert reply.text.replace("Peepal Park", "पीपल पार्क") == spoken[-1]
     finally:
         provider.close()
 

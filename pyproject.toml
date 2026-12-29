@@ -1,6 +1,6 @@
 [project]
 name = "Indic-RLVR"
-version = "0.1.2"
+version = "0.3.0"
 description = "Landmark-based multilingual human interactions for navigation experiments"
 readme = "README.md"
 license = "MIT"

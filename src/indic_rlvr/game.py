@@ -8,7 +8,8 @@ from uuid import uuid4
 import networkx as nx
 
 from . import Destination, Human, PedestrianManager, PopulationConfig, Position, WorldGraph
-from .population import VOICES
+from .personality import CAST, Recollection, make_persona
+from .signs import HINDI_SIGNS
 
 # width, height, humans, recipient, difficulty
 MAPS = {
@@ -139,7 +140,13 @@ def make_world(name, seed):
                 17 + candidates.index((x, y)) * 8
             )
             kind = "door"
-        grid.nodes[x, y].update(x=x, y=y, name=sign, kind=kind)
+        grid.nodes[x, y].update(
+            x=x,
+            y=y,
+            name=sign,
+            kind=kind,
+            aliases=[HINDI_SIGNS[sign]] if sign in HINDI_SIGNS else [],
+        )
     # Avoid duplicate street signs, even when a default label was reassigned.
     seen = set()
     for _, data in grid.nodes(data=True):
@@ -156,14 +163,18 @@ def make_world(name, seed):
 
 def episode(name, seed, language, provider=None):
     world, start = make_world(name, seed)
-    manager = PedestrianManager(world, seed=seed, provider=provider)
+    manager = PedestrianManager(
+        world, seed=seed, provider=provider, pronunciations={"hi-IN": HINDI_SIGNS}
+    )
     goal = world.destinations["order"].location
     path = nx.shortest_path(manager.graph, start, goal, weight="weight")
     # Reserve a chain of reliable local guides. Each knows at most two roads.
     # All other people are independently sampled and may offer shorter alternatives.
     segments = [path[i : i + 3] for i in range(0, len(path) - 1, 2)]
     count = MAPS[name][2] - len(segments)
-    manager.generate_population(PopulationConfig(count=count, languages={language: 1}))
+    manager.generate_population(
+        PopulationConfig(count=count, languages={language: 1}, delivery_checks=True)
+    )
     rng = random.Random(seed)
     for i, segment in enumerate(segments):
         first, last = segment[0], segment[-1]
@@ -173,13 +184,20 @@ def episode(name, seed, language, provider=None):
             role=role,
             position=Position(at=first),
             language=language,
-            speaker=rng.choice(VOICES),
+            speaker=rng.choice(CAST[language])[0],
             pace=round(rng.uniform(0.9, 1.1), 2),
             patience=16,
             known=segment,
             roads=list(zip(segment, segment[1:])),
             addresses=["order"] if last == goal else [],
             hints={} if last == goal else {"order": last},
+        )
+        guide.persona = make_persona(guide, seed)
+        guide.persona.initiative = 1
+        guide.memories["order"] = Recollection(
+            confidence=0.97 if last == goal else 0.79,
+            source="firsthand" if last == goal else "memory",
+            days_since=1 if last == goal else 21,
         )
         manager.add_human(guide)
     return manager, start
@@ -211,6 +229,10 @@ class Game:
             if self.manager.people[pid].position.at == self.at
         }
 
+    def pending(self, pid):
+        memory = self.manager.sessions.get(self.sessions.get(pid))
+        return memory.pending if memory and memory.state == "active" else ""
+
     def snapshot(self):
         self.seen.update([self.at, *self.graph[self.at]])
         visible = set(self.graph) if self.done else self.seen
@@ -232,7 +254,10 @@ class Game:
             ],
             exits=list(self.graph[self.at]),
             trail=self.trail,
-            people=[dict(id=key, role=p.role) for key, p in self.nearby().items()],
+            people=[
+                dict(id=key, role=p.role, name=p.persona.name, pending=self.pending(p.id))
+                for key, p in self.nearby().items()
+            ],
             done=self.done,
             won=self.won,
             metrics=self.manager.get_metrics(),
@@ -250,6 +275,8 @@ class Game:
                 knowledge=[
                     dict(
                         role=p.role,
+                        persona=p.persona.model_dump(),
+                        memories={k: v.model_dump() for k, v in p.memories.items()},
                         at=p.position.at,
                         known=p.known,
                         roads=p.roads,
@@ -291,5 +318,7 @@ class Game:
             reply = self.manager.interact(sid, message, request_id=request_id)
         else:
             reply = self.manager.interact_text(sid, message, live=live, request_id=request_id)
-        self.turns.append(dict(at=self.at, role=human.role, answer=reply.text))
+        self.turns.append(
+            dict(at=self.at, role=human.role, name=human.persona.name, answer=reply.text)
+        )
         return reply

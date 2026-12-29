@@ -24,29 +24,39 @@ function controls() {
   const inactive = busy || !!recording;
   const noPerson = !el("locals").value;
   for(const id of ["start","shuffle","area","lang","seed","finish","deliver","locals","live"]) el(id).disabled=inactive;
-  for(const id of ["locate","next","repeat","text"]) el(id).disabled=inactive || noPerson;
+  for(const id of ["locate","next","repeat","text","affirm","decline","hello"]) el(id).disabled=inactive || noPerson;
   el("question").querySelector("button").disabled=inactive || noPerson;
   el("mic").disabled=busy || noPerson || !el("live").checked;
   el("listen").disabled=inactive || !lastAudio;
   el("mode").textContent=busy?"Working…":(el("live").checked?"Sarvam":"Offline");
   el("hint").textContent=el("live").checked?
-    "Speak in the selected language. Tap again to stop. Audio and recent dialogue go to Sarvam.":
+    "Speak in the selected language. Tap again to stop. Audio, recent dialogue and this local’s simulated map go to Sarvam.":
     "Offline · Use the quick questions or type a name. Enable Sarvam with your .env key for live voice.";
   el("live").disabled=inactive || !options?.live;
 }
 
 function renderLog() {
   const log = el("log");
+  const local = state.people.find(p=>p.id===el("locals").value);
+  el("responses").hidden=!local?.pending;
+  el("affirm").textContent=local?.pending==="delivery"?"Yes, a parcel":"Yes, go on";
+  el("decline").textContent=local?.pending==="delivery"?"No":"No, thanks";
   const lines = chats.get(el("locals").value) || [];
   log.replaceChildren();
   if(!lines.length) log.textContent=el("locals").value ?
     "Ask about "+state.recipient+". Follow up before you move to the next landmark." :
     "No one here. Travel to a nearby landmark to find someone.";
-  for(const [question,answer] of lines) {
+  for(const [question,answer,source] of lines) {
     const a=document.createElement("div"), b=document.createElement("div");
     a.className="me";
     a.textContent=question;
     b.textContent=answer;
+    if(source && source!=="offline") {
+      const tag=document.createElement("span");
+      tag.className="replySource";
+      tag.textContent=({model:"Sarvam",local:"Local wording",custom:"Custom",repeat:"Repeat"})[source] || source;
+      b.append(tag);
+    }
     log.append(a,b);
   }
   log.scrollTop=log.scrollHeight;
@@ -57,11 +67,13 @@ function review() {
   const name=id=>state.places.find(p=>p.id===id).name;
   el("result").textContent=`Destination · ${name(state.goal)}. Best route ${(state.best.length-1)*80} m. SPL ${state.spl}. ${state.metrics.distinct_facts} unique facts shared.`;
   el("walk").textContent="Orange · your path   /   Blue · shortest   /   Green · known";
-  fill("inspect",[[-1,"Routes only"],...state.knowledge.map((p,i)=>[i,(i+1)+". "+p.role+" at "+name(p.at)])]);
+  fill("inspect",[[-1,"Routes only"],...state.knowledge.map((p,i)=>[i,(i+1)+". "+p.persona.name+" · "+p.role+" at "+name(p.at)])]);
   el("inspect").onchange=()=>{
     const i=Number(el("inspect").value), person=state.knowledge[i];
     drawMap(state,i);
     el("facts").textContent=person ?
+      `${person.persona.name}, ${person.persona.age} · ${person.persona.tone}, ${person.persona.talkativeness}. `+
+      (person.memories.order ? `Confidence ${Math.round(person.memories.order.confidence*100)}% (${person.memories.order.source}). ` : "")+
       `${person.known.length} landmarks, ${person.roads.length} directed roads. `+
       (person.address?"Knows the address.":person.hint?"Refers you to "+name(person.hint)+".":"No address information."):"";
   };
@@ -69,7 +81,7 @@ function review() {
   el("history").replaceChildren();
   for(const t of state.log) {
     const line=document.createElement("p");
-    line.textContent=`${name(t.at)} · ${t.role} — ${t.answer}`;
+    line.textContent=`${name(t.at)} · ${t.name} (${t.role}) — ${t.answer}`;
     el("history").append(line);
   }
 }
@@ -86,7 +98,7 @@ function render() {
   el("review").hidden=!state.done;
   if(state.done) return review();
   const old = el("locals").value;
-  fill("locals",state.people.length?state.people.map((p,i)=>[p.id,`${p.role[0].toUpperCase()+p.role.slice(1)} · ${i+1}`]):[["","No locals here"]]);
+  fill("locals",state.people.length?state.people.map((p,i)=>[p.id,`${p.name} · ${p.role} ${i+1}`]):[["","No locals here"]]);
   if(state.people.some(p=>p.id===old)) el("locals").value=old;
   renderLog();
   drawMap(state);
@@ -130,7 +142,7 @@ function play(action,target="",text="",audio="") {
     if(result.notice) notice(result.notice);
     if(result.answer) {
       const lines=chats.get(target) || [];
-      lines.push([result.transcript,result.answer]);
+      lines.push([result.transcript,result.spoken || result.answer,result.audio ? result.source : "offline"]);
       chats.set(target,lines);
       el("text").value="";
       if(result.audio) {
@@ -144,9 +156,13 @@ function play(action,target="",text="",audio="") {
 
 const ask = text=>play("ask",el("locals").value,text);
 el("question").onsubmit=e=>{e.preventDefault();ask(el("text").value);};
-el("locate").onclick=()=>ask("Where is "+state.recipient+"?");
-el("next").onclick=()=>ask("What next?");
-el("repeat").onclick=()=>ask("Repeat");
+el("hello").onclick=()=>ask(language==="hi-IN"?"नमस्ते":"Hello");
+el("affirm").onclick=()=>ask(language==="hi-IN"?"हाँ":"Yes");
+el("decline").onclick=()=>ask(language==="hi-IN"?"नहीं":"No");
+el("locate").onclick=()=>ask(language==="hi-IN"?state.recipient+" कहाँ है?":"Where is "+state.recipient+"?");
+el("lang").onchange=()=>notice(el("lang").value===language?"":"Click New delivery to apply the selected language.");
+el("next").onclick=()=>ask(language==="hi-IN"?"उसके बाद क्या?":"What next?");
+el("repeat").onclick=()=>ask(language==="hi-IN"?"दोहराएँ":"Repeat");
 el("listen").onclick=()=>{if(lastAudio){lastAudio.currentTime=0;lastAudio.play();}};
 el("live").onchange=controls;
 el("locals").onchange=()=>{lastAudio?.pause();lastAudio=null;renderLog();controls();};

@@ -11,18 +11,32 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from .dialogue import Memory, Reply, answer, explicit_request
-from .language import LANGUAGES, PHRASES, Question, offline_question
+from .conversation import talk, trace
+from .dialogue import Memory, Reply
+from .language import LANGUAGES, PHRASES, Question
+from .personality import make_persona, speaking_pace, voice
 from .population import Human, generate
-from .sarvam import IntentParseError, debug_intent
+from .sarvam import debug_intent
+from .speech import pronounce
 from .world import Position, check_position
 
 
 class PedestrianManager:
-    def __init__(self, world, *, seed=0, provider=None, session_timeout=120):
+    def __init__(
+        self,
+        world,
+        *,
+        seed=0,
+        provider=None,
+        session_timeout=120,
+        natural_speech=True,
+        pronunciations=None,
+    ):
         self.world = world
         self.graph = world.network()
         self.provider = provider
+        self.natural_speech = natural_speech
+        self.pronunciations = pronunciations or {}
         self.session_timeout = session_timeout
         self._lock = threading.RLock()
         self._initial = {}
@@ -46,7 +60,10 @@ class PedestrianManager:
         with self._lock:
             if human.id in self.people:
                 raise ValueError("Human ID already exists")
+            human = human.model_copy(deep=True)
             human.validate_against(self.world, self.graph)
+            if not human.persona:
+                human.persona = make_persona(human, self.seed)
             self.people[human.id] = human.model_copy(deep=True)
             self._initial[human.id] = human.model_copy(deep=True)
 
@@ -62,6 +79,8 @@ class PedestrianManager:
         if len({h.id for h in people}) != len(people):
             raise ValueError("Duplicate human ID")
         for human in people:
+            if not human.persona:
+                human.persona = make_persona(human, self.seed)
             human.validate_against(self.world, self.graph)
         self._initial = {h.id: h for h in people}
         self.people = copy.deepcopy(self._initial)
@@ -155,6 +174,8 @@ class PedestrianManager:
             count = self._used.get(pair, 0)
             willing = random.Random(repr((self.seed, pair))).random() < person.helpfulness
             status = "ok"
+            pace = person.pace
+            source = "local"
             if code != memory.language:
                 memory.last = ""  # Never send an old-language line to a new voice locale.
             memory.language = code
@@ -170,54 +191,50 @@ class PedestrianManager:
                 text = PHRASES[code]["refuse"]
                 status = "refused"
             else:
-                if isinstance(message, Question):
-                    question = message
-                else:
-                    local = explicit_request(self.world, message)
-                    if live:
-                        public_names = [d.name for d in self.world.destinations.values()]
-                        try:
-                            parsed = self.provider.understand(
-                                message, memory.history, public_names
-                            )
-                        except IntentParseError:
-                            # Recover only unambiguous requests. Otherwise surface the
-                            # provider error before committing a turn or reducing patience.
-                            if local is None:
-                                raise
-                            parsed = local
-                        question = local or parsed
-                        source = "local" if local else "model"
-                        debug_intent(f"selected={question.intent} source={source}")
-                    else:
-                        question = local or offline_question(message)
                 bonus = (
                     random.Random(repr((self.seed, pair, count))).random() < person.disclosure
                 )
-                text = answer(
-                    self.world,
-                    self.graph,
+                question, plan, text, source = talk(
+                    self,
                     person,
                     memory,
-                    question,
+                    message,
+                    live,
                     person.verbosity + int(bonus),
+                    ("recall", self.seed, pair, count),
+                    count + 1 < person.patience,
                 )
+                pace = (
+                    memory.last_pace
+                    if plan.action == "repeat"
+                    else speaking_pace(person, plan.confidence, count)
+                )
+                debug_intent(f"action={plan.action} pending={memory.pending or 'none'}")
                 if question.intent == "end" or count + 1 >= person.patience:
                     status = "ended"
             audio = None
+            spoken = pronounce(text, self.pronunciations.get(memory.language, {}))
+            debug_intent(f"speech source={source}")
+            trace(final_text=text, spoken=spoken, source=source)
             if live:
-                audio = self.provider.speak(text, memory.language, person.speaker, person.pace)
+                audio = self.provider.speak(
+                    spoken, memory.language, voice(person, memory.language), pace
+                )
             # Commit only after all remote calls succeed.
             if status in ("ended", "refused"):
                 memory.state = "ended"
+            memory.last_pace = pace
             memory.last = text
             memory.history = (memory.history + [(transcript, text)])[-8:]
             self.sessions[sid] = memory
             self._used[pair] = count + 1
             self._stats["turns"] += 1
             self._stats["audio_turns"] += int(live)
+            if live:
+                metric = "live_" + source
+                self._stats[metric] = self._stats.get(metric, 0) + 1
             self._stats["latency_s"] += time.monotonic() - start
-            reply = Reply(text, memory.language, status, audio, transcript)
+            reply = Reply(text, memory.language, status, audio, transcript, source, spoken)
             if request_id:
                 self._cache[key] = reply
                 if len(self._cache) > 32:

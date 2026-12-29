@@ -31,5 +31,25 @@ class Replay:
     def speak(self, text, language, speaker, pace):
         return self._call("speak", text, language, speaker, pace)
 
+    def compose(self, rules, utterance, history, attempt):
+        if self.provider is not None and not hasattr(self.provider, "compose"):
+            raise ProviderError("No speech generation provider")
+        return self._call("compose", rules, utterance, history, attempt)
+
+    def verify(self, rules, line):
+        return self._call("verify", rules, line)
+
+    @property
+    def supports_turn(self):
+        if self.provider is None:
+            return any(k[0] == "respond" for k in self.calls)
+        return hasattr(self.provider, "respond")
+
+    def respond(self, context):
+        return self._call("respond", context)
+
+    def review(self, context):
+        return self._call("review", context)
+
     def clear(self):
         self.calls.clear()

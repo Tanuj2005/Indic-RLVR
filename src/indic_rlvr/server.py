@@ -87,6 +87,7 @@ def start(req: Start):
     if req.map not in MAPS:
         raise HTTPException(400, "Unknown map")
     game = Game(req.map, req.seed, req.language, app.state.provider)
+    game.manager.natural_speech = os.getenv("NATURAL_SPEECH", "1") != "0"
     key = uuid4().hex
     with guard:
         for old in list(games):
@@ -141,6 +142,8 @@ def play(key: str, req: Action):
                 reply = game.talk(req.target, message, req.request_id, req.live)
                 extra.update(
                     answer=reply.text,
+                    spoken=reply.spoken,
+                    source=reply.source,
                     transcript=reply.transcript,
                     status=reply.status,
                     audio=base64.b64encode(reply.audio).decode() if reply.audio else "",

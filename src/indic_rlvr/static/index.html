@@ -36,7 +36,8 @@
    <div class="row"><small>ASK A LOCAL</small><span id="mode">Offline</span></div>
    <select id="locals" aria-label="Choose a person"></select>
    <div id="log" aria-live="polite"></div>
-   <div class="chips"><button id="locate">Ask address</button><button id="next">What next?</button><button id="repeat">Repeat</button></div>
+   <div class="chips" id="responses" hidden><button id="affirm">Yes, go on</button><button id="decline">No, thanks</button></div>
+   <div class="chips"><button id="hello">Hello</button><button id="locate">Ask address</button><button id="next">What next?</button><button id="repeat">Repeat</button></div>
    <form id="question"><input id="text" maxlength="500" placeholder="Ask a question…" aria-label="Your question" required><button class="primary">Send</button></form>
    <label class="toggle"><input type="checkbox" id="live"> Use Sarvam for replies</label>
    <div class="row"><button id="mic">Speak</button><button id="listen">Replay</button></div>
@@ -56,7 +57,7 @@
 <p>Start with <b>Ask address</b>. If a local gives you one landmark, ask <b>What next?</b> before walking away. A referral means you should ask another person there.</p>
 <p>Walk with the arrow keys, WASD or by tapping a connected sign. The gold courier marks your position. Blue dots show the roads you can take. Only nearby and previously seen places appear.</p>
 <p>Click <b>Deliver here</b> at the address. Review the full map, compare routes and explore each person's knowledge after the run.</p>
-<p>Offline, use the three question buttons or type a name in English. Live mode sends speech and recent dialogue to Sarvam. Tap Speak twice to start and stop.</p>
+<p>Try saying hello, asking a name, or asking how sure someone is. Reply Yes to hear more. Offline mode accepts short commands and names. Live mode sends speech and recent dialogue to Sarvam. Tap Speak twice to start and stop.</p>
 <form method="dialog"><button class="primary">Got it</button></form>
 </dialog>
 </body></html>

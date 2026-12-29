@@ -83,3 +83,6 @@ h1,h2{font-size:20px}
 .bottom{font-size:12px;padding:2px 12px}
 }
 .toggle{display:flex;align-items:center;gap:6px;margin:6px 0 10px}.toggle input{min-height:16px;width:16px;accent-color:var(--mint)}[hidden]{display:none!important}
+#responses button{background:#e0f3e9;border-color:#aed7c8}.chips{flex-wrap:wrap}
+
+.replySource{display:block;font-size:11px;line-height:1.4;letter-spacing:.2px;color:#355f57;margin-top:4px}

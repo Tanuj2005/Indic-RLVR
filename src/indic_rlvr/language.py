@@ -19,6 +19,15 @@ LANGUAGES = {
 }
 
 Intent = Literal[
+    "identity",
+    "tenure",
+    "activity",
+    "age",
+    "affirm",
+    "decline",
+    "certainty",
+    "retry",
+    "social",
     "locate",
     "route",
     "next",

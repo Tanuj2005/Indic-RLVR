@@ -7,6 +7,7 @@ from typing import Literal
 import networkx as nx
 from pydantic import Field, model_validator
 
+from .personality import CAST, Length, Persona, Recollection, make_persona, sample_memory
 from .world import Id, Position, Probability, Record, check_position, distances
 
 Language = Literal[
@@ -23,7 +24,7 @@ Language = Literal[
     "od-IN",
 ]
 Role = Literal["resident", "shopkeeper", "pedestrian", "visitor", "driver"]
-VOICES = ["aparna_hi_customer", "simran_en_customer", "kavya_hi_conversational"]
+VOICES = [speaker for cast in CAST.values() for speaker, _ in cast]
 
 # baseline, mean local strength, radius in metres, address probability at home, decay scale
 ROLES = {
@@ -42,7 +43,10 @@ class Human(Record):
     role: Role = "resident"
     language: Language = "en-IN"
     secondary: list[Language] = []
-    speaker: Id = VOICES[0]
+    speaker: Id | None = None
+    persona: Persona | None = None
+    memories: dict[Id, Recollection] = {}  # keyed by destination
+    road_memories: dict[Id, dict[Id, Recollection]] = {}  # from -> to -> memory
     pace: float = Field(default=1, ge=0.5, le=2)
     helpfulness: Probability = 1
     disclosure: Probability = 0
@@ -57,6 +61,8 @@ class Human(Record):
 
     @model_validator(mode="after")
     def set_anchor(self):
+        if not self.speaker:
+            self.speaker = CAST[self.language][0][0]
         if self.anchor is None:
             self.anchor = self.position.model_copy()
         return self
@@ -66,6 +72,11 @@ class Human(Record):
         check_position(graph, self.anchor)
         if not set(self.known).issubset(graph):
             raise ValueError("Unknown landmark in knowledge")
+        if set(self.memories) - set(self.addresses) - set(self.hints):
+            raise ValueError("A memory cannot grant new address knowledge")
+        roads = set(self.roads)
+        if any((a, b) not in roads for a, links in self.road_memories.items() for b in links):
+            raise ValueError("Memory for unknown road")
         for a, b in self.roads:
             if a not in self.known or b not in self.known or not graph.has_edge(a, b):
                 raise ValueError(f"Unknown or closed road in knowledge: {a} -> {b}")
@@ -90,7 +101,11 @@ class PopulationConfig(Record):
         "driver": 0.10,
     }
     languages: dict[Language, Probability] = {"en-IN": 0.5, "hi-IN": 0.5}
-    speakers: dict[Id, Probability] = {s: 1 for s in VOICES}
+    speakers: dict[Id, Probability] = {}  # empty selects language-specific defaults
+    initiative: Probability | None = None
+    talkativeness: Length | None = None
+    uncertain_memory: bool = True
+    delivery_checks: bool = False
     verbosity: dict[int, Probability] = {1: 0.55, 2: 0.35, 3: 0.10}
     patience: dict[int, Probability] = {4: 0.25, 6: 0.5, 8: 0.25}
     locations: dict[Id, Probability] = {}  # empty = uniform
@@ -110,7 +125,7 @@ class PopulationConfig(Record):
         for weights in (
             self.roles,
             self.languages,
-            self.speakers,
+            self.speakers or {"default": 1},
             self.verbosity,
             self.patience,
         ):
@@ -190,7 +205,7 @@ def generate(world, graph, config, seed):
             position=Position(at=node),
             language=language,
             secondary=secondary,
-            speaker=choose(rng, config.speakers),
+            speaker=choose(rng, config.speakers or dict.fromkeys(dict(CAST[language]), 1)),
             pace=round(min(2, max(0.5, rng.gauss(config.pace_mean, config.pace_std))), 2),
             patience=choose(rng, config.patience),
             verbosity=choose(rng, config.verbosity),
@@ -206,5 +221,8 @@ def generate(world, graph, config, seed):
             else rng.betavariate(*config.disclosure_beta),
         )
         learn(world, graph, person, rng)
+        person.persona = make_persona(person, seed, config)
+        if config.uncertain_memory:
+            sample_memory(person, seed)
         people.append(person)
     return people

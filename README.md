@@ -2,13 +2,74 @@
 
 A Python library for giving simulated locals limited knowledge of a road network and a voice. It comes with four small delivery games. Move between landmarks, ask for an address, then follow up or ask another person. The core library is independent of the demo.
 
-## Intent debugging in 0.1.2
+## New in 0.3.0
 
-For an upgrade, extract into a new folder, copy your previous .env beside pyproject.toml, and run the Windows steps below. The built-in diagnostics replace any temporary print statements.
+Start in a fresh folder. Copy only your previous `.env` alongside `pyproject.toml`. On Windows, use PowerShell from this folder.
 
-To see intent diagnostics in your PowerShell terminal, set INDIC_RLVR_DEBUG=1 in .env and restart the app. The setting is off by default. It logs validation categories, attempts and the selected intent source, excluding raw replies, names, transcripts, audio and credentials. Use Old City, seed 42, हिन्दी, New delivery, then ask the first resident “गुप्ता फैमिली कहाँ पे रहती है पता है क्या?” Follow up with “उसके बाद क्या?”
+~~~powershell
+uv python install 3.12
+uv sync --locked --all-extras
+uv run --all-extras python examples/waypoint.py
+uv run --all-extras indic-rlvr
+~~~
 
-The classifier requests a strict JSON schema from Sarvam 105B, validates it locally and changes the instruction on a failed classification retry. A local match takes priority for a recognized simple request. When both classification attempts fail and the local parser has no match, the game reports an error without advancing the conversation. Live attempts can still count toward provider usage and the server limit.
+Open http://127.0.0.1:8000 in Edge or Chrome. If an older version is still running, stop it with Ctrl+C and use Ctrl+F5 after restarting. Choose **Mohalla**, **हिन्दी**, seed **42**, then **New delivery**. Stay with the same local for all four turns.
+
+| What to say | What to expect |
+|---|---|
+| घर कहाँ पे है? | They ask whose house. |
+| शर्मा खाघर कहाँ पे है, आपको पता है क्या? | The parser repairs this common speech error in context. The local suggests Peepal Park. |
+| पीपल पार्क कहाँ पर है? | They explain the road from Bus Stop to Peepal Park. |
+| उसके बाद क्या? | The original delivery is still active. They direct you to ask at Chai Point. |
+
+The script above runs this exchange offline. With a key, run `uv run --all-extras python examples/waypoint.py --live` for the same four text inputs with generated WAV replies. This uses API credits and writes waypoint-1.wav through waypoint-4.wav. The separate live_check.py exercise includes speech recognition.
+
+The web chat now shows the spoken version of signs, including पीपल पार्क. Live replies carry a small source label. **Sarvam** means the wording passed review. **Local wording** means Python supplied the words. A local line can still have live Bulbul audio. Session metrics include live_model and live_local once those sources are used.
+
+- **Offline** runs locally and uses scripted dialogue. Hindi and English have the richest offline coverage. Other locales support localized prompts, simple responses and quick buttons. Free-form recognition and generative phrasing require live mode.
+- **Live** uses the dashboard key. Check **Use Sarvam for replies**. Use **Speak** and **Stop & send**, or type into the box. The interaction is turn-based. No streaming or microphone interruption is required.
+- **Live Hindi example** runs eight text-to-speech interactions including dialogue generation and writes turn-01.wav through turn-08.wav in the current folder. It uses credits. Run `uv run --all-extras python examples/conversation.py --live`. For a speech-to-speech round trip use the shorter live check below.
+- **Debugging** uses `INDIC_RLVR_DEBUG=1`. Look for `speech source=model` or `speech source=local` in PowerShell. Set `NATURAL_SPEECH=0` to retain speech recognition and synthesis while disabling the generative rewrite and review. Restart after each change. The new behavior is on by default, even with an older .env.
+
+### Conversation settings
+
+Open `examples/conversation.py` for a complete deterministic setup. See `examples/random_population.py` for sampled people.
+
+| Setting | Effect |
+|---|---|
+| `Human.persona` | Name, age, years in the locality, current activity, tone, formality, mood, code mixing, talkativeness and initiative. The same person retains these values across sessions and moves. Exported populations include them. Missing profiles are generated from the seed. |
+| `Persona.talkativeness` | brief, balanced or chatty. Changes phrasing independently of the number of roads revealed by `Human.verbosity` and `Human.disclosure`. |
+| `Persona.initiative` | Probability of offering a further step when a route continues. Answer yes to advance or no to pause. A separate explicit next request still works. |
+| `Persona.delivery_check` | Ask whether this is a delivery once per recognized destination in a session. The original request is remembered. Either answer resumes it. Optional in the library, sampled for some demo residents and shopkeepers. |
+| `Human.memories` | Maps a known order ID to a Recollection for its address or referral. Unspecified facts are certain. |
+| `Human.road_memories` | Nested dictionary of origin and destination IDs to Recollection objects for known roads. |
+| `Recollection` | Confidence, recall probability, source and days since the information was acquired. Below 0.25 the person withholds the fact. Below 0.55 they express strong uncertainty. Below 0.85 they hedge, otherwise they sound sure. Generation uses source and age to sample the initial confidence. These are simulation parameters. |
+| `PopulationConfig` | Set `uncertain_memory=False` for fully reliable stored knowledge. Set `delivery_checks=True` to sample purpose questions, or set `initiative` and `talkativeness` for the population. |
+| `PedestrianManager` | Pass `natural_speech=False` for controlled local wording. `pronunciations={"hi-IN":{"Peepal Park":"पीपल पार्क"}}` changes speech while retaining the displayed map label. |
+
+Recall is sampled on demand. Successfully recalled facts stay accessible for the conversation. A failed recall gives no new direction and leaves the route cursor untouched. Try “याद कीजिए” or “try again”. People do not deliberately send couriers to wrong addresses. Reserved guides along a demo path have reliable recall. Identity is persistent, while dialogue history belongs to one session. Simulated people can ask questions during a turn. They do not speak while nobody is interacting with them.
+
+### Live response path
+
+1. Saaras transcribes microphone input. Narrow Hindi repairs run on a copy, preserving the original transcript. The local parser resolves common commands and clear aliases. Ambiguous surnames need clarification.
+2. When the question is clear, Python stages the permissible facts before requesting the response. Otherwise it stages them after the model proposes an interpretation. The ordinary Sarvam route combines interpretation and dialogue in one structured call. The model receives the speaker's simulated identity, current location, known landmarks, roads and confidence, known address or referral facts, public recipient names, recent dialogue and route budget. The current question may concern a side route. The original delivery and route progress survive that interruption.
+3. The model speaks actual names. Python screens for obvious extra landmarks, numbers, unsupported directions, early referrals and circular answers. The reviewer gets the proposed line and the current turn's authorized facts. A rejection supplies a specific correction and triggers at most one rewrite. The same staged facts are used throughout. If no draft passes, a locally composed answer uses those facts. If the question could not be interpreted, the manager raises an error without spending patience.
+4. Bulbul synthesizes the accepted answer. A typical microphone turn takes four service calls before caching and retries. A text turn skips transcription. The state commits after successful synthesis. Failures do not advance the route. Review is probabilistic and may miss mistakes. For controlled experiments use structured questions and offline wording.
+5. The bundled Sarvam provider uses the new combined protocol. `legacy.py` retains compatibility for custom providers implementing only the earlier compose/verify interface.
+
+The four maps support all eleven configured locales. The demo includes Hindi pronunciations for its English map labels. Provide your own labels for other locales using Landmark.names. Speaker IDs are selected from a curated Bulbul v4 Flash set in `personality.py`. Check the [voice catalog](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices) when updating them.
+
+## Debugging on Windows
+
+Edit .env and restart the server. Existing shell variables override the file.
+
+| INDIC_RLVR_DEBUG | Terminal output |
+|---|---|
+| 0 | Default, no dialogue log |
+| 1 | Category, action, pending question, rejection type and final text source |
+| 2 | Also prints the transcript, normalized input, location, active destination, candidate text, approved facts, reviewer feedback and final wording when available |
+
+Level 2 is for local testing with fictional data. It can expose names, dialogue and directions. Disable it before deployment or sharing a log. If PowerShell renders Hindi incorrectly, run `$env:PYTHONUTF8 = "1"` before starting the server. To distinguish an STT error from a dialogue error, compare what you said against the transcript, then type the intended sentence in a fresh episode.
 
 ## Hindi name matching
 
@@ -83,7 +144,7 @@ Common issues
 - If the console cannot display Indic text, run `$env:PYTHONUTF8 = "1"` in PowerShell and use Windows Terminal with appropriate fonts.
 - If voice is disabled, check the exact filename .env (avoid .env.txt), the remaining server limit and any existing SARVAM_API_KEY environment variable. Existing variables take precedence over .env. Restart the server after changes.
 - Use localhost or HTTPS for microphone permission. In a browser on another device, plain HTTP on a LAN address is insufficient.
-- HTTP 401/403 usually means the key or model access needs attention. For 429, check rate limits and billing. For 400, compare the selected voice and model with the current Sarvam catalog. No provider error consumes a conversational turn.
+- HTTP 401/403 usually means the key or model access needs attention. For 429, check rate limits and billing. For 400, compare the selected voice and model with the current Sarvam catalog. Unrecovered errors leave the conversation unchanged. A successful template fallback counts as a turn.
 - If an older uv cannot read the lockfile, update it using your installation method. The project was built with uv 0.13.15.
 
 ## 3. Use the library in your own simulator
@@ -127,7 +188,7 @@ print(sim.interact_text(session, "What next?").text)
 sim.end_conversation(session)
 ~~~
 
-For live voice, pass provider=Sarvam(api_key) when building the manager. Call sim.interact(session, wav_bytes) or await sim.ainteract(session, wav_bytes). The reply contains audio bytes, text, transcript, language and status. Pass only reply.audio to an audio-only policy. Close the Sarvam client when finished. For caller-managed retries reuse a request_id for exactly the same turn. The manager remembers the 32 most recent keyed responses.
+For live voice, pass provider=Sarvam(api_key) when building the manager. Call sim.interact(session, wav_bytes) or await sim.ainteract(session, wav_bytes). The reply contains audio bytes, text, spoken text, transcript, language, source and status. Pass only reply.audio to an audio-only policy. Close the Sarvam client when finished. For caller-managed retries reuse a request_id for exactly the same turn. The manager remembers the 32 most recent keyed responses.
 
 ### What belongs where
 
@@ -140,7 +201,11 @@ For live voice, pass provider=Sarvam(api_key) when building the manager. Call si
 | Role defaults and knowledge sampling | src/indic_rlvr/population.py |
 | Sessions, resets, patience, live vs offline | src/indic_rlvr/manager.py |
 | Entity matching and permissible routes | src/indic_rlvr/dialogue.py |
-| Localized templates and offline parser | src/indic_rlvr/language.py |
+| Identity, pace, voice pools and recall | src/indic_rlvr/personality.py |
+| Combined dialogue, retries and debug logging | src/indic_rlvr/conversation.py |
+| Private map and factual checks | src/indic_rlvr/grounding.py |
+| Localized wording and parsing | src/indic_rlvr/speech.py and language.py |
+| Demo sign pronunciations | src/indic_rlvr/signs.py |
 | REST calls, models, timeouts and TTS cache | src/indic_rlvr/sarvam.py |
 | Optional in-memory recording and replay | src/indic_rlvr/replay.py |
 | Change demo maps or game rules | src/indic_rlvr/game.py |
@@ -160,7 +225,7 @@ For live voice, pass provider=Sarvam(api_key) when building the manager. Call si
 
 The 11 REST locales are en-IN, hi-IN, bn-IN, ta-IN, te-IN, kn-IN, ml-IN, mr-IN, gu-IN, pa-IN and od-IN. The demo uses your chosen locale for every local. The library supports mixed populations with secondary languages. Set localized landmark labels in names and spelling variants in aliases. The demo retains English map signs across languages.
 
-[Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives audio. [Sarvam 105B](https://docs.sarvam.ai/api/token-factory/chat-completions) classifies intent and names from the transcript, recent turns and public recipient names. It receives no road graph or private address mapping. Python selects known facts, then renders localized templates. [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) speaks the result. No translation API is needed. Templates constrain what can be said, while recognition and entity matching can still make mistakes.
+[Saaras v4](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api) receives audio. [Sarvam 105B](https://docs.sarvam.ai/api/token-factory/chat-completions) receives a single simulated pedestrian’s known graph and associations in natural speech mode. The application does not export the global map to the model. A pedestrian with complete knowledge could still know all of it. Only use fictional maps, addresses and names or information you have permission to share. [Bulbul v4 Flash](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api) speaks the result. No translation API is needed. Recognition, language generation and entity matching can make mistakes.
 
 The demo reserves reliable guides along one path and samples the other locals. Arbitrary library populations may have no solution. The game discloses the full map and personal knowledge only after completion or abandonment. SPL is zero for an abandoned game and optimal distance divided by traveled distance for success. All demo roads have the same length. Distinct facts counts route edges, referrals, confirmations and addresses, not information-theoretic gain.
 
@@ -175,7 +240,7 @@ uv build
 A prebuilt wheel is included in dist. Install it from another uv project with an adjusted path.
 
 ~~~powershell
-uv add "C:\Projects\Indic-RLVR\dist\indic_rlvr-0.1.2-py3-none-any.whl"
+uv add "C:\Projects\Indic-RLVR\dist\indic_rlvr-0.3.0-py3-none-any.whl"
 ~~~
 
 The package has not been published. Check PyPI name availability and release credentials before publishing. The GitHub workflow runs tests and builds on Windows and Linux. It never publishes.

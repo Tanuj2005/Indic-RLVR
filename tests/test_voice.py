@@ -40,23 +40,26 @@ def test_rest_contract_and_rollback():
         body = json.loads(req.content)
         if path == "/v2/chat/completions":
             assert body["model"] == "sarvam-105b" and "House 17" not in str(body)
-            return httpx.Response(
-                200,
-                json={
-                    "choices": [
-                        {
-                            "message": {
-                                "content": json.dumps(
-                                    {"intent": "locate", "target": "Rajesh Sharma"}
-                                )
-                            }
-                        }
-                    ]
+            step = body["response_format"]["json_schema"]["name"]
+            answer = {
+                "pedestrian_turn": {
+                    "intent": "locate",
+                    "target": "Rajesh Sharma",
+                    "via": "",
+                    "line": "मेरे खयाल से पीपल पार्क जाइए। आगे भी बताऊँ?",
                 },
+                "fact_review": {"approved": True, "reason": ""},
+            }[step]
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": json.dumps(answer)}}]}
             )
         assert path == "/text-to-speech" and body["model"] == "bulbul:v4-flash"
-        assert body["language_code"] == "hi-IN" and "Peepal Park" in body["text"]
-        if len(calls) == 3:
+        assert (
+            body["language_code"] == "hi-IN"
+            and "पीपल पार्क" in body["text"]
+            and "मेरे खयाल से" in body["text"]
+        )
+        if calls.count("/text-to-speech") == 1:
             return httpx.Response(401)
         return httpx.Response(200, json={"audios": [base64.b64encode(wav).decode()]})
 
@@ -70,8 +73,8 @@ def test_rest_contract_and_rollback():
     assert not next(iter(m.sessions.values())).history
     reply = game.talk(human, wav, "first")
     assert reply.audio == wav
-    assert len(calls) == 6
-    assert game.talk(human, wav, "first") == reply and len(calls) == 6
+    assert len(calls) == 8
+    assert game.talk(human, wav, "first") == reply and len(calls) == 8
     provider.close()
 
 
